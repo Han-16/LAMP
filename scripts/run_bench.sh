@@ -18,7 +18,7 @@ usage() {
 	echo "examples:" >&2
 	echo "  sh scripts/run_bench.sh lamp --repeat 3" >&2
 	echo "  scripts/run_bench.sh lamp" >&2
-	echo "  scripts/run_bench.sh lamp_batch" >&2
+	echo "  scripts/run_bench.sh lamp_batch --K 7 --log-m-min 1 --log-m-max 10" >&2
 	echo "  scripts/run_bench.sh freivalds" >&2
 	echo "  scripts/run_bench.sh freivalds_batch" >&2
 	echo "  scripts/run_bench.sh all" >&2
@@ -65,7 +65,6 @@ LAMP_BATCH_L="$explicit_l"
 export LAMP_RHO LAMP_BATCH_RHO LAMP_L LAMP_BATCH_L
 
 range=false
-batch_range=false
 args=""
 matrix_dir="${LAMP_MATRIX_DIR:-matrices}"
 repeat_override=""
@@ -106,8 +105,9 @@ for arg in "$@"; do
 		--range|--all)
 			range=true
 			;;
-		--batch-range)
-			batch_range=true
+		--batch|--batch=*|-batch|-batch=*|--batch-range|--batch-range=*|-batch-range|-batch-range=*|--batch-from|--batch-from=*|-batch-from|-batch-from=*|--batch-to|--batch-to=*|-batch-to|-batch-to=*)
+			echo "use --log-m-min and --log-m-max instead of --batch options (m = 2^log-m)" >&2
+			exit 2
 			;;
 		*)
 			if [ -z "$args" ]; then
@@ -156,10 +156,14 @@ flag_value() {
 			continue
 		fi
 		case "$arg" in
-			"$wanted") want_value=true ;;
-			"$wanted"=*) value="${arg#*=}" ;;
+			"$wanted"|"${wanted#-}") want_value=true ;;
+			"$wanted"=*|"${wanted#-}"=*) value="${arg#*=}" ;;
 		esac
 	done
+	if [ "$want_value" = true ]; then
+		echo "$wanted requires a value" >&2
+		return 2
+	fi
 	printf '%s\n' "$value"
 }
 
@@ -179,9 +183,9 @@ env_args="--env-file .env"
 
 for key in \
 	LAMP_REPEAT LAMP_LOG_K LAMP_RHO LAMP_L LAMP_ALL LAMP_ONLY_COMPILE LAMP_OUTPUT_DIR LAMP_LOG_K_FROM LAMP_LOG_K_TO \
-	LAMP_BATCH_REPEAT LAMP_BATCH_LOG_K LAMP_BATCH_RHO LAMP_BATCH_L LAMP_BATCH_SIZE LAMP_BATCH_ALL LAMP_BATCH_RANGE LAMP_BATCH_ONLY_COMPILE LAMP_BATCH_OUTPUT_DIR LAMP_BATCH_LOG_K_FROM LAMP_BATCH_LOG_K_TO LAMP_BATCH_FROM LAMP_BATCH_TO \
+	LAMP_BATCH_REPEAT LAMP_BATCH_LOG_K LAMP_BATCH_RHO LAMP_BATCH_L LAMP_BATCH_LOG_M_MIN LAMP_BATCH_LOG_M_MAX LAMP_BATCH_LOG_M_STEP LAMP_BATCH_ALL LAMP_BATCH_ONLY_COMPILE LAMP_BATCH_OUTPUT_DIR LAMP_BATCH_LOG_K_FROM LAMP_BATCH_LOG_K_TO \
 	FREIVALDS_REPEAT FREIVALDS_LOG_K FREIVALDS_ALL FREIVALDS_ONLY_COMPILE FREIVALDS_OUTPUT_DIR FREIVALDS_LOG_K_FROM FREIVALDS_LOG_K_TO \
-	FREIVALDS_BATCH_REPEAT FREIVALDS_BATCH_LOG_K FREIVALDS_BATCH_SIZE FREIVALDS_BATCH_ALL FREIVALDS_BATCH_RANGE FREIVALDS_BATCH_ONLY_COMPILE FREIVALDS_BATCH_OUTPUT_DIR FREIVALDS_BATCH_LOG_K_FROM FREIVALDS_BATCH_LOG_K_TO FREIVALDS_BATCH_FROM FREIVALDS_BATCH_TO
+	FREIVALDS_BATCH_REPEAT FREIVALDS_BATCH_LOG_K FREIVALDS_BATCH_LOG_M_MIN FREIVALDS_BATCH_LOG_M_MAX FREIVALDS_BATCH_LOG_M_STEP FREIVALDS_BATCH_ALL FREIVALDS_BATCH_ONLY_COMPILE FREIVALDS_BATCH_OUTPUT_DIR FREIVALDS_BATCH_LOG_K_FROM FREIVALDS_BATCH_LOG_K_TO
 do
 	value="$(eval "printf '%s' \"\${$key:-}\"")"
 	if [ -n "$value" ]; then
@@ -232,7 +236,6 @@ run_protocol() {
 	fi
 
 	log_range="$range"
-	protocol_batch_range="$batch_range"
 	case "$protocol" in
 		lamp)
 			is_true "${LAMP_ALL:-false}" && log_range=true
@@ -248,32 +251,38 @@ run_protocol() {
 			;;
 		lamp_batch)
 			is_true "${LAMP_BATCH_ALL:-false}" && log_range=true
-			is_true "${LAMP_BATCH_RANGE:-false}" && protocol_batch_range=true
-			log_k="$(flag_value --K "${LAMP_BATCH_LOG_K:-7}" $args)"
+			log_k="$(flag_value --K "${LAMP_BATCH_LOG_K:-10}" $args)"
 			log_from="$(flag_value --from "${LAMP_BATCH_LOG_K_FROM:-7}" $args)"
 			log_to="$(flag_value --to "${LAMP_BATCH_LOG_K_TO:-13}" $args)"
-			batch_size="$(flag_value --batch "${LAMP_BATCH_SIZE:-5}" $args)"
-			batch_from="$(flag_value --batch-from "${LAMP_BATCH_FROM:-1}" $args)"
-			batch_to="$(flag_value --batch-to "${LAMP_BATCH_TO:-10}" $args)"
+			log_m_min="$(flag_value --log-m-min "${LAMP_BATCH_LOG_M_MIN:-0}" $args)"
+			log_m_max="$(flag_value --log-m-max "${LAMP_BATCH_LOG_M_MAX:-0}" $args)"
+			log_m_step="$(flag_value --log-m-step "${LAMP_BATCH_LOG_M_STEP:-1}" $args)"
 			;;
 		freivalds_batch)
 			is_true "${FREIVALDS_BATCH_ALL:-false}" && log_range=true
-			is_true "${FREIVALDS_BATCH_RANGE:-false}" && protocol_batch_range=true
 			log_k="$(flag_value --K "${FREIVALDS_BATCH_LOG_K:-7}" $args)"
 			log_from="$(flag_value --from "${FREIVALDS_BATCH_LOG_K_FROM:-7}" $args)"
 			log_to="$(flag_value --to "${FREIVALDS_BATCH_LOG_K_TO:-13}" $args)"
-			batch_size="$(flag_value --batch "${FREIVALDS_BATCH_SIZE:-5}" $args)"
-			batch_from="$(flag_value --batch-from "${FREIVALDS_BATCH_FROM:-1}" $args)"
-			batch_to="$(flag_value --batch-to "${FREIVALDS_BATCH_TO:-10}" $args)"
+			log_m_min="$(flag_value --log-m-min "${FREIVALDS_BATCH_LOG_M_MIN:-0}" $args)"
+			log_m_max="$(flag_value --log-m-max "${FREIVALDS_BATCH_LOG_M_MAX:-0}" $args)"
+			log_m_step="$(flag_value --log-m-step "${FREIVALDS_BATCH_LOG_M_STEP:-1}" $args)"
 			;;
 	esac
 
-	if [ "$log_range" = false ] && [ "$protocol_batch_range" = false ]; then
-		if [ "$protocol" = lamp_batch ] || [ "$protocol" = freivalds_batch ]; then
-			run_process "$protocol" false --all=false --batch-range=false
-		else
-			run_process "$protocol" false --all=false
+	if [ "$protocol" = lamp_batch ] || [ "$protocol" = freivalds_batch ]; then
+		for value in "$log_m_min" "$log_m_max" "$log_m_step"; do
+			case "$value" in
+				''|*[!0-9]*) echo "log-m bounds and step must be integers" >&2; exit 2 ;;
+			esac
+		done
+		if ! { [ "$log_m_min" -ge 0 ] && [ "$log_m_max" -ge "$log_m_min" ] &&
+			[ "$log_m_max" -le 62 ] && [ "$log_m_step" -ge 1 ]; } 2>/dev/null; then
+			echo "require 0 <= log-m-min <= log-m-max <= 62 and log-m-step >= 1" >&2
+			exit 2
 		fi
+		instance_runs=$(((log_m_max - log_m_min) / log_m_step + 1))
+	elif [ "$log_range" = false ]; then
+		run_process "$protocol" false --all=false
 		return
 	fi
 
@@ -281,20 +290,17 @@ run_protocol() {
 		log_from="$log_k"
 		log_to="$log_k"
 	fi
-	if [ "$protocol_batch_range" = false ]; then
-		batch_from="${batch_size:-1}"
-		batch_to="${batch_size:-1}"
-	fi
 
 	append_results=false
 	current_log_k="$log_from"
 	while [ "$current_log_k" -le "$log_to" ]; do
 		if [ "$protocol" = lamp_batch ] || [ "$protocol" = freivalds_batch ]; then
-			current_batch="$batch_from"
-			while [ "$current_batch" -le "$batch_to" ]; do
-				run_process "$protocol" "$append_results" --all=false --batch-range=false --K "$current_log_k" --batch "$current_batch"
+			instance_index=0
+			while [ "$instance_index" -lt "$instance_runs" ]; do
+				log_m=$((log_m_min + instance_index * log_m_step))
+				run_process "$protocol" "$append_results" --all=false --K "$current_log_k" --log-m-min "$log_m" --log-m-max "$log_m" --log-m-step 1
 				append_results=true
-				current_batch=$((current_batch + 1))
+				instance_index=$((instance_index + 1))
 			done
 		else
 			run_process "$protocol" "$append_results" --all=false --K "$current_log_k"

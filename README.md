@@ -29,9 +29,9 @@ directory.
 sh scripts/run_bench.sh lamp --K 10 --rho 1/2 --L 309
 sh scripts/run_bench.sh freivalds --K 10
 
-# Multiple matrix multiplications
-sh scripts/run_bench.sh lamp_batch --K 7 --batch 5
-sh scripts/run_bench.sh freivalds_batch --K 7 --batch 5
+# Eight matrix multiplications (m = 2^3)
+sh scripts/run_bench.sh lamp_batch --K 7 --log-m-min 3 --log-m-max 3
+sh scripts/run_bench.sh freivalds_batch --K 7 --log-m-min 3 --log-m-max 3
 
 # GPT-2 medium: one matmul-only layer
 sh scripts/run_gpt2_bench.sh lamp --seq 7
@@ -39,7 +39,9 @@ sh scripts/run_gpt2_bench.sh freivalds --seq 7
 ```
 
 `--K 10` means matrix dimension `2^10 = 1024`; `--seq 7` means sequence
-length `2^7 = 128`. `--batch` sets the number of matrix products.
+length `2^7 = 128`. Batch runs use `m = 2^log-m`; equal `--log-m-min` and
+`--log-m-max` values select one count. Both default to **0** (`m = 1`), and
+`--log-m-step` defaults to **1**. These replace the old `--batch` options.
 Add `--repeat 3` for three repetitions; the default is **1**.
 GPT-2 experiments cover matrix multiplications only.
 
@@ -55,9 +57,9 @@ go run ./cmd/lamp -K 7 -repeat 1
 # Matrix dimensions: logk = 7 through 13
 sh scripts/run_bench.sh lamp --range --from 7 --to 13 --repeat 1
 
-# Number of matrix products: 1 through 10, at logk = 7
+# Number of matrix products: 2, 4, ..., 1024, at logk = 7
 sh scripts/run_bench.sh lamp_batch --K 7 \
-  --batch-range --batch-from 1 --batch-to 10 --repeat 1
+  --log-m-min 1 --log-m-max 10 --repeat 1
 
 # GPT-2 sequence lengths: log2 length = 7 through 10
 sh scripts/run_gpt2_bench.sh lamp --range --from 7 --to 10 --repeat 1

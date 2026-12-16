@@ -7,6 +7,7 @@ import (
 	"log"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"example.com/lamp/benchmark"
@@ -31,13 +32,12 @@ func main() {
 	}
 
 	logKFlag := flag.Int("K", config.GetInt("FREIVALDS_BATCH_LOG_K", 7), "Log base 2 of K")
-	batchFlag := flag.Int("batch", config.GetInt("FREIVALDS_BATCH_SIZE", 5), "Number of matrix multiplications in the batch")
+	logMMin := flag.Int("log-m-min", config.GetInt("FREIVALDS_BATCH_LOG_M_MIN", 0), "First instance exponent (inclusive): m = 2^log-m")
+	logMMax := flag.Int("log-m-max", config.GetInt("FREIVALDS_BATCH_LOG_M_MAX", 0), "Last instance exponent (inclusive): m = 2^log-m")
+	logMStep := flag.Int("log-m-step", config.GetInt("FREIVALDS_BATCH_LOG_M_STEP", 1), "Instance exponent increment")
 	allFlag := flag.Bool("all", config.GetBool("FREIVALDS_BATCH_ALL", false), "Run benchmark range over logK")
-	batchRangeFlag := flag.Bool("batch-range", config.GetBool("FREIVALDS_BATCH_RANGE", false), "Run benchmark range over batch sizes")
 	fromFlag := flag.Int("from", config.GetInt("FREIVALDS_BATCH_LOG_K_FROM", 7), "First logK when -all is enabled")
 	toFlag := flag.Int("to", config.GetInt("FREIVALDS_BATCH_LOG_K_TO", 13), "Last logK when -all is enabled")
-	batchFromFlag := flag.Int("batch-from", config.GetInt("FREIVALDS_BATCH_FROM", 1), "First batch size when -batch-range is enabled")
-	batchToFlag := flag.Int("batch-to", config.GetInt("FREIVALDS_BATCH_TO", 10), "Last batch size when -batch-range is enabled")
 	compileFlag := flag.Bool("compile", config.GetBool("FREIVALDS_BATCH_ONLY_COMPILE", false), "Only compile the circuit to get constraints")
 	onlyCompileFlag := flag.Bool("OnlyCompile", config.GetBool("FREIVALDS_BATCH_ONLY_COMPILE", false), "Alias for -compile")
 	matrixSourceFlag := flag.String("matrix-source", config.GetString("LAMP_MATRIX_SOURCE", "auto"), "Matrix input: auto, file, or generate")
@@ -47,6 +47,10 @@ func main() {
 	if *repeatFlag < 1 {
 		log.Fatalf("repeat must be positive, got %d", *repeatFlag)
 	}
+	if *logMMin < 0 || *logMMax < *logMMin || *logMMax > strconv.IntSize-2 || *logMStep < 1 {
+		log.Fatalf("require 0 <= log-m-min <= log-m-max <= %d and log-m-step >= 1", strconv.IntSize-2)
+	}
+	instanceRuns := (*logMMax-*logMMin)/(*logMStep) + 1
 
 	onlyCompile := *compileFlag || *onlyCompileFlag
 	outputDir := config.OutputDir("FREIVALDS_BATCH_OUTPUT_DIR", filepath.Join("benchmark", "freivalds_batch"))
@@ -69,30 +73,13 @@ func main() {
 		runLogKFrom, runLogKTo = *fromFlag, *toFlag
 	}
 
-	runBatchFrom, runBatchTo := *batchFlag, *batchFlag
-	if *batchRangeFlag {
-		if *batchFromFlag > *batchToFlag {
-			log.Fatalf("invalid batch range: from=%d, to=%d", *batchFromFlag, *batchToFlag)
-		}
-		runBatchFrom, runBatchTo = *batchFromFlag, *batchToFlag
-	}
-
-	if *allFlag || *batchRangeFlag {
-		if onlyCompile {
-			fmt.Printf("🚀 [OnlyCompile MODE] Checking Freivalds batch constraints for logK=%d..%d, batch=%d..%d\n", runLogKFrom, runLogKTo, runBatchFrom, runBatchTo)
-		} else {
-			fmt.Printf("🚀 [RANGE MODE] Running Freivalds batch benchmarks for logK=%d..%d, batch=%d..%d\n", runLogKFrom, runLogKTo, runBatchFrom, runBatchTo)
-		}
-		for logK := runLogKFrom; logK <= runLogKTo; logK++ {
-			for batch := runBatchFrom; batch <= runBatchTo; batch++ {
-				if err := runRepeatedExperiments(logK, batch, onlyCompile, *matrixSourceFlag, *matrixDirFlag, *repeatFlag, writer); err != nil {
-					log.Fatal(err)
-				}
+	for logK := runLogKFrom; logK <= runLogKTo; logK++ {
+		for i := 0; i < instanceRuns; i++ {
+			logM := *logMMin + i*(*logMStep)
+			batch := 1 << logM
+			if err := runRepeatedExperiments(logK, batch, onlyCompile, *matrixSourceFlag, *matrixDirFlag, *repeatFlag, writer); err != nil {
+				log.Fatal(err)
 			}
-		}
-	} else {
-		if err := runRepeatedExperiments(*logKFlag, *batchFlag, onlyCompile, *matrixSourceFlag, *matrixDirFlag, *repeatFlag, writer); err != nil {
-			log.Fatal(err)
 		}
 	}
 
