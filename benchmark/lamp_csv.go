@@ -24,7 +24,7 @@ var lampTimingHeader = []string{
 	"circuit_verify_time", "cplink_verify_time", "merkle_verify_time", "c_in_agg_msm_time", "c_h_msm_time", "mid_msm_time", "error_msm_time", "verifier_msm_time", "total_verify_time",
 }
 var lampProofSizeHeader = []string{
-	"snark_proof_bytes", "merkle_proof_bytes", "cplink_proof_bytes", "query_commitments_bytes", "mid_commitments_bytes", "cross_commitments_bytes", "total_proof_bytes", "statement_roots_bytes",
+	"snark_proof_bytes", "merkle_proof_bytes", "cplink_proof_bytes", "query_commitments_bytes", "mid_commitments_bytes", "cross_commitments_bytes", "total_proof_bytes",
 }
 var lampMemoryMetricHeader = []string{
 	"setup_peak", "commit_peak", "prove_peak", "peak",
@@ -211,10 +211,10 @@ func (res LAMPResult) timings() []float64 {
 }
 
 func (set *LAMPCSV) proofSizes(res LAMPResult) []float64 {
-	// LED's mid/cross commitments are absent; statement roots are not measured.
+	// TotalProofSize already includes the public witness and its statement roots.
 	values := []float64{
 		float64(res.Groth16ProofSize), float64(res.MerkleProofSize), float64(res.CPLinkProofSize), float64(res.QueryCommitmentsSize),
-		math.NaN(), math.NaN(), float64(res.TotalProofSize), math.NaN(),
+		math.NaN(), math.NaN(), float64(res.TotalProofSize),
 	}
 	if set.freivalds {
 		values[1], values[2], values[3] = math.NaN(), math.NaN(), math.NaN()
@@ -348,6 +348,9 @@ func (set *LAMPCSV) writeConfig(kind string, row int, res LAMPResult, extra []st
 }
 
 func memorySize(bytes uint64) string {
+	if bytes < 1<<20 {
+		return fmt.Sprintf("%.2f KiB", float64(bytes)/(1<<10))
+	}
 	if bytes < 1<<30 {
 		return fmt.Sprintf("%.2f MiB", float64(bytes)/(1<<20))
 	}

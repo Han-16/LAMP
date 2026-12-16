@@ -101,5 +101,12 @@ For LAMP, `<stem>` is `lamp_benchmark_results`:
 | `system_info.json` | Execution environment |
 
 Start with `_average.csv` when comparing results. Times use `ms` or `s`, proof
-sizes use bytes, and memory uses `MiB` or `GiB`. `-` indicates an unavailable or
+sizes use bytes, and memory uses `KiB`, `MiB`, or `GiB` with two decimal places.
+Memory averages are computed from raw bytes before unit conversion.
+`-` indicates an unavailable or
 inapplicable value. Choose a new output directory to preserve earlier results.
+
+`total_proof_bytes` includes the SNARK, Merkle and CP-link proofs, query commitments,
+and the serialized public witness, including statement roots counted once. Statement
+and public-input sizes have no separate CSV columns. Shared setup/verification keys
+and private matrices are excluded.

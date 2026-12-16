@@ -486,7 +486,12 @@ func runExperimentWithInput(logK int, rhoStr string, L int, batch int, onlyCompi
 	queryCommitmentsSize := L * 2 * crypto.G1AffineSizeBytes
 
 	cpLinkProofSize := crypto.QALinkProofSizeBytes(columnLinkProof) + crypto.QALinkProofSizeBytes(scalarLinkProof)
-	totalProofSize := groth16ProofSize + merkleProofSize + cpLinkProofSize + queryCommitmentsSize
+	// The public witness already contains the statement roots; count it only once.
+	publicInputBytes, err := publicWitness.WriteTo(io.Discard)
+	if err != nil {
+		log.Fatalf("measure public inputs: %v", err)
+	}
+	totalProofSize := groth16ProofSize + merkleProofSize + cpLinkProofSize + queryCommitmentsSize + int(publicInputBytes)
 
 	fmt.Printf("📊 Proof Sizes -> Groth16: %d B, Merkle: %d B, CPLink: %d B, Query commitments: %d B | Total: %d B\n",
 		groth16ProofSize, merkleProofSize, cpLinkProofSize, queryCommitmentsSize, totalProofSize)

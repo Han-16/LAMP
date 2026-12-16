@@ -214,7 +214,7 @@ func formatSeconds(seconds float64) string {
 
 func FormatDurationSeconds(seconds float64) string {
 	if seconds < 1 {
-		return fmt.Sprintf("%.2f ms", seconds*1000)
+		return fmt.Sprintf("%.2f ms", max(0.01, seconds*1000))
 	}
 	return fmt.Sprintf("%.2f s", seconds)
 }
